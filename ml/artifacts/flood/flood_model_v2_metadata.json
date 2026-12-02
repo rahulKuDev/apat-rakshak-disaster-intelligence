@@ -1,0 +1,333 @@
+{
+  "model_name": "indicative_flood_risk_predictor",
+  "model_version": "v2.0.0",
+  "algorithm": "Logistic_Regression_balanced + isotonic calibration",
+  "prediction_horizon_hours": 72,
+  "target": "flood_next_72h",
+  "trained_date": "2026-11-30T11:10:58.382325+00:00",
+  "validation": "leave-one-year-out over years with recorded flood onsets",
+  "valid_years": [
+    2015,
+    2018,
+    2019,
+    2020,
+    2022,
+    2023
+  ],
+  "dropped_years_no_events": [
+    2016,
+    2017,
+    2021,
+    2024
+  ],
+  "prevalence": 0.005790551514723536,
+  "n_rows": 42483,
+  "n_positives": 246,
+  "feature_columns": [
+    "rain_1d",
+    "rain_3d",
+    "rain_7d",
+    "rain_14d",
+    "rain_30d",
+    "rain_max_3d",
+    "rain_max_7d",
+    "rain_anomaly",
+    "temp_mean",
+    "temp_max",
+    "humidity_mean",
+    "wind_max",
+    "is_monsoon",
+    "discharge_mean",
+    "discharge_max",
+    "discharge_change_24h",
+    "rwl_change_24h",
+    "dfsi_score"
+  ],
+  "removed_features_vs_v1": [
+    "month",
+    "day_of_year"
+  ],
+  "cv_results": {
+    "Logistic_Regression_balanced": {
+      "per_year": [
+        {
+          "year": 2015,
+          "roc_auc": 0.7967265964042158,
+          "pr_auc": 0.013974769128235752,
+          "prevalence": 0.0037059913526868438,
+          "recall_top10pct": 0.3
+        },
+        {
+          "year": 2018,
+          "roc_auc": 0.9105118720916359,
+          "pr_auc": 0.016841380445962485,
+          "prevalence": 0.0010727056019070322,
+          "recall_top10pct": 0.5555555555555556
+        },
+        {
+          "year": 2019,
+          "roc_auc": 0.8689005764071507,
+          "pr_auc": 0.048303138031765655,
+          "prevalence": 0.012744866650932263,
+          "recall_top10pct": 0.3333333333333333
+        },
+        {
+          "year": 2020,
+          "roc_auc": 0.7673496968368763,
+          "pr_auc": 0.0206651915169074,
+          "prevalence": 0.01053864168618267,
+          "recall_top10pct": 0.0
+        },
+        {
+          "year": 2022,
+          "roc_auc": 0.8966852230098656,
+          "pr_auc": 0.030143509015733875,
+          "prevalence": 0.005377629063097514,
+          "recall_top10pct": 0.6888888888888889
+        },
+        {
+          "year": 2023,
+          "roc_auc": 0.6677870201302947,
+          "pr_auc": 0.009707509390678251,
+          "prevalence": 0.006530414802273551,
+          "recall_top10pct": 0.1111111111111111
+        }
+      ],
+      "mean_roc_auc": 0.8179934974800065,
+      "mean_pr_auc": 0.023272582921547238,
+      "mean_recall_top10pct": 0.3314814814814815
+    },
+    "HistGradientBoosting_balanced": {
+      "per_year": [
+        {
+          "year": 2015,
+          "roc_auc": 0.7649762347592478,
+          "pr_auc": 0.00762110372081827,
+          "prevalence": 0.0037059913526868438,
+          "recall_top10pct": 0.1
+        },
+        {
+          "year": 2018,
+          "roc_auc": 0.8252926593220115,
+          "pr_auc": 0.007495195069208335,
+          "prevalence": 0.0010727056019070322,
+          "recall_top10pct": 0.4444444444444444
+        },
+        {
+          "year": 2019,
+          "roc_auc": 0.7248364190152381,
+          "pr_auc": 0.04807913443382064,
+          "prevalence": 0.012744866650932263,
+          "recall_top10pct": 0.2037037037037037
+        },
+        {
+          "year": 2020,
+          "roc_auc": 0.6801172474249397,
+          "pr_auc": 0.016867000991058072,
+          "prevalence": 0.01053864168618267,
+          "recall_top10pct": 0.14814814814814814
+        },
+        {
+          "year": 2022,
+          "roc_auc": 0.8604389442909207,
+          "pr_auc": 0.018144292920835227,
+          "prevalence": 0.005377629063097514,
+          "recall_top10pct": 0.35555555555555557
+        },
+        {
+          "year": 2023,
+          "roc_auc": 0.7492234169653524,
+          "pr_auc": 0.011924932587017831,
+          "prevalence": 0.006530414802273551,
+          "recall_top10pct": 0.07407407407407407
+        }
+      ],
+      "mean_roc_auc": 0.7674808202962851,
+      "mean_pr_auc": 0.018355276620459732,
+      "mean_recall_top10pct": 0.22098765432098766
+    },
+    "RandomForest_balanced": {
+      "per_year": [
+        {
+          "year": 2015,
+          "roc_auc": 0.8057925191155197,
+          "pr_auc": 0.009543587202867288,
+          "prevalence": 0.0037059913526868438,
+          "recall_top10pct": 0.23333333333333334
+        },
+        {
+          "year": 2018,
+          "roc_auc": 0.824735844303915,
+          "pr_auc": 0.004727543192653954,
+          "prevalence": 0.0010727056019070322,
+          "recall_top10pct": 0.3333333333333333
+        },
+        {
+          "year": 2019,
+          "roc_auc": 0.7828910670172922,
+          "pr_auc": 0.041847429660589165,
+          "prevalence": 0.012744866650932263,
+          "recall_top10pct": 0.24074074074074073
+        },
+        {
+          "year": 2020,
+          "roc_auc": 0.6058331507049457,
+          "pr_auc": 0.016366276203620755,
+          "prevalence": 0.01053864168618267,
+          "recall_top10pct": 0.2222222222222222
+        },
+        {
+          "year": 2022,
+          "roc_auc": 0.7512822566649312,
+          "pr_auc": 0.010427125146313741,
+          "prevalence": 0.005377629063097514,
+          "recall_top10pct": 0.06666666666666667
+        },
+        {
+          "year": 2023,
+          "roc_auc": 0.7015993778318793,
+          "pr_auc": 0.010222270437721646,
+          "prevalence": 0.006530414802273551,
+          "recall_top10pct": 0.037037037037037035
+        }
+      ],
+      "mean_roc_auc": 0.7453557026064138,
+      "mean_pr_auc": 0.01552237197396109,
+      "mean_recall_top10pct": 0.18888888888888888
+    },
+    "HGB_monotonic_physical_features": {
+      "per_year": [
+        {
+          "year": 2015,
+          "roc_auc": 0.6722711303988427,
+          "pr_auc": 0.005669610671828894,
+          "prevalence": 0.0037059913526868438,
+          "recall_top10pct": 0.0
+        },
+        {
+          "year": 2018,
+          "roc_auc": 0.7180925108380066,
+          "pr_auc": 0.004426618220989464,
+          "prevalence": 0.0010727056019070322,
+          "recall_top10pct": 0.3333333333333333
+        },
+        {
+          "year": 2019,
+          "roc_auc": 0.4313867417501174,
+          "pr_auc": 0.010836622995713023,
+          "prevalence": 0.012744866650932263,
+          "recall_top10pct": 0.037037037037037035
+        },
+        {
+          "year": 2020,
+          "roc_auc": 0.5788881583753379,
+          "pr_auc": 0.015653422177190755,
+          "prevalence": 0.01053864168618267,
+          "recall_top10pct": 0.1111111111111111
+        },
+        {
+          "year": 2022,
+          "roc_auc": 0.740789245330877,
+          "pr_auc": 0.011133975205667472,
+          "prevalence": 0.005377629063097514,
+          "recall_top10pct": 0.022222222222222223
+        },
+        {
+          "year": 2023,
+          "roc_auc": 0.688151754919862,
+          "pr_auc": 0.009747909342573866,
+          "prevalence": 0.006530414802273551,
+          "recall_top10pct": 0.037037037037037035
+        }
+      ],
+      "mean_roc_auc": 0.6382632569355072,
+      "mean_pr_auc": 0.009578026435660579,
+      "mean_recall_top10pct": 0.09012345679012346
+    },
+    "Baseline_rank_by_rain_7d": {
+      "per_year": [
+        {
+          "year": 2015,
+          "roc_auc": 0.513639181649101,
+          "pr_auc": 0.00364522688960644,
+          "recall_top10pct": 0.0
+        },
+        {
+          "year": 2018,
+          "roc_auc": 0.5712391785652733,
+          "pr_auc": 0.0015196500608143522,
+          "recall_top10pct": 0.1111111111111111
+        },
+        {
+          "year": 2019,
+          "roc_auc": 0.6178092986603625,
+          "pr_auc": 0.015688677494596022,
+          "recall_top10pct": 0.0
+        },
+        {
+          "year": 2020,
+          "roc_auc": 0.47769011615165463,
+          "pr_auc": 0.009237776248855951,
+          "recall_top10pct": 0.0
+        },
+        {
+          "year": 2022,
+          "roc_auc": 0.6792022107413193,
+          "pr_auc": 0.00774635354940177,
+          "recall_top10pct": 0.044444444444444446
+        },
+        {
+          "year": 2023,
+          "roc_auc": 0.7536349496179076,
+          "pr_auc": 0.012248910406599565,
+          "recall_top10pct": 0.12962962962962962
+        }
+      ],
+      "mean_roc_auc": 0.6022024892309363,
+      "mean_pr_auc": 0.008347765774979017,
+      "mean_recall_top10pct": 0.047530864197530866
+    }
+  },
+  "champion": "Logistic_Regression_balanced",
+  "risk_levels_from_oof": {
+    "MODERATE_or_above": {
+      "score_threshold": 0.7192120792058924,
+      "flagged_share": 0.1,
+      "recall": 0.3170731707317073
+    },
+    "HIGH": {
+      "score_threshold": 0.9535077229510861,
+      "flagged_share": 0.02,
+      "recall": 0.032520325203252036
+    }
+  },
+  "coefficients": {
+    "rain_1d": 0.17568245016199815,
+    "rain_3d": -0.09167868348591693,
+    "rain_7d": 0.6271555374391204,
+    "rain_14d": -0.686830004384243,
+    "rain_30d": -1.1645442825584391,
+    "rain_max_3d": 1.1313024404076812,
+    "rain_max_7d": 1.0642244569298485,
+    "rain_anomaly": -3.479191354448108,
+    "temp_mean": 0.23083787084982255,
+    "temp_max": -2.9527508468957846,
+    "humidity_mean": -0.4951179739109519,
+    "wind_max": -0.058638392768737786,
+    "is_monsoon": 2.5760385464958255,
+    "discharge_mean": 0.0,
+    "discharge_max": 0.0,
+    "discharge_change_24h": 0.0,
+    "rwl_change_24h": 0.003002162484920662,
+    "dfsi_score": -0.11406229895966824
+  },
+  "ml_role": "seasonal/climatological susceptibility ranking. Rainfall-driven escalation is handled by the IMD rule engine; the served risk level is max(ML level, rule level).",
+  "key_finding": "Physically-constrained models (monotonic in rainfall) score near chance on this label set (recall@top10% ~ random). The logistic model's lift comes largely from climatology proxies (monsoon flag, temperature, humidity), so it must not be used alone for rainfall-driven alerts.",
+  "limitations": [
+    "Positive labels are sparse (~0.3%) and the flood inventory has multi-year gaps, so absolute PR-AUC stays low.",
+    "Use as a ranking / early-warning triage aid, not as a precise probability of flooding.",
+    "Live inference derives 7/14/30-day rainfall from 24h/72h observations (approximation), flagged in output.",
+    "Trained on Punjab districts only; do not apply to other regions without retraining."
+  ],
+  "disclaimer": "Indicative statistical risk, not an official warning."
+}
