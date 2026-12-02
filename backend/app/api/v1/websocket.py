@@ -1,18 +1,9 @@
 """WebSocket endpoints for real-time disaster alerts and updates."""
 from typing import Dict, Set, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, and_
 import json
 import logging
-
-from app.db.session import get_db
-from app.db.base import Base
-from app.models.alert import Alert
-from app.models.incident import Incident
-from app.api.deps import get_db as get_db_session
-from app.core.async_broadcast import get_broadcast_service
 
 logger = logging.getLogger("cap_api")
 
@@ -74,7 +65,7 @@ class ConnectionManager:
         message = {
             "type": message_type,
             "data": data,
-            "timestamp": datetime.utcnow().isoformat()
+            "timestamp": datetime.now(timezone.utc).isoformat()
         }
 
         dead_connections = set()
@@ -94,7 +85,7 @@ class ConnectionManager:
         try:
             await websocket.send_text(json.dumps({
                 "type": "pong",
-                "timestamp": datetime.utcnow().isoformat()
+                "timestamp": datetime.now(timezone.utc).isoformat()
             }))
         except Exception as e:
             logger.warning(f"Failed to send pong: {e}")
@@ -178,7 +169,7 @@ async def broadcast_alert_update(district_id: int, alert_data: dict):
     """Broadcast a new or updated alert to all connected clients in a district."""
     await manager.broadcast_to_district(district_id, "alert_update", {
         "alert": alert_data,
-        "updated_at": datetime.utcnow().isoformat()
+        "updated_at": datetime.now(timezone.utc).isoformat()
     })
 
 
@@ -186,7 +177,7 @@ async def broadcast_incident_report(district_id: int, incident_data: dict):
     """Broadcast a new incident report to all connected clients in a district."""
     await manager.broadcast_to_district(district_id, "incident_report", {
         "incident": incident_data,
-        "reported_at": datetime.utcnow().isoformat()
+        "reported_at": datetime.now(timezone.utc).isoformat()
     })
 
 
@@ -194,7 +185,7 @@ async def broadcast_facility_status(district_id: int, facility_data: dict):
     """Broadcast facility status updates (shelters, hospitals) to connected clients."""
     await manager.broadcast_to_district(district_id, "facility_status", {
         "facility": facility_data,
-        "updated_at": datetime.utcnow().isoformat()
+        "updated_at": datetime.now(timezone.utc).isoformat()
     })
 
 
@@ -222,7 +213,7 @@ class BroadcastService:
             {
                 "event": "created",
                 "alert": alert_data,
-                "timestamp": datetime.utcnow().isoformat()
+                "timestamp": datetime.now(timezone.utc).isoformat()
             }
         )
 
@@ -235,6 +226,6 @@ class BroadcastService:
             {
                 "event": "new",
                 "incident": incident_data,
-                "timestamp": datetime.utcnow().isoformat()
+                "timestamp": datetime.now(timezone.utc).isoformat()
             }
         )

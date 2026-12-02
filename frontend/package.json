@@ -27,14 +27,15 @@
     "@capacitor/android": "^6.2.4",
     "@capacitor/cli": "^6.2.4",
     "@capacitor/core": "^6.2.4",
+    "@tailwindcss/forms": "^0.5.11",
     "@types/node": "^20",
     "@types/react": "^18",
     "@types/react-dom": "^18",
     "eslint": "^8",
     "eslint-config-next": "14.2.35",
+    "pnpm": "^8.15.5",
     "postcss": "^8",
     "tailwindcss": "^3.4.1",
-    "typescript": "^5",
-    "pnpm": "^8.15.5"
+    "typescript": "^5"
   }
 }
