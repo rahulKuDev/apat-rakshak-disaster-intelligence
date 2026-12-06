@@ -2,11 +2,32 @@
 
 import React, { useEffect, useRef } from "react";
 import L from "leaflet";
+import { facilityMarkerHtml, incidentMarkerHtml } from "@/components/icons";
+import { api, getBackendOrigin } from "@/lib/api";
+
+const DEFAULT_TILE_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+const DEFAULT_ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors';
+
+function resolveClientEnvTileConfig(): { url: string; attribution: string } | null {
+  const customTpl = (process.env.NEXT_PUBLIC_MAP_TILE_URL || "").trim();
+  if (!customTpl) return null;
+  const apiKey = (process.env.NEXT_PUBLIC_MAP_API_KEY || "").trim();
+  const resolvedUrl = customTpl
+    .replace("{api_key}", apiKey)
+    .replace("{apikey}", apiKey);
+  return {
+    url: resolvedUrl,
+    attribution: process.env.NEXT_PUBLIC_MAP_ATTRIBUTION || DEFAULT_ATTRIBUTION,
+  };
+}
 
 type LatLon = { lat: number; lon: number };
 
 export interface RouteOverlay {
   origin?: LatLon;
+  originAccuracyM?: number | null;
+  originLabel?: string;
   destination?: LatLon;
   safePath?: LatLon[];
   naivePath?: LatLon[];
@@ -42,6 +63,8 @@ interface LeafletMapProps {
   };
   showUnverified?: boolean;
   routeOverlay?: RouteOverlay;
+  citizenTheme?: boolean;
+  heightClass?: string;
   onMapClick?: (lat: number, lon: number) => void;
   onSelectFeature?: (feature: any) => void;
 }
@@ -64,6 +87,8 @@ export default function LeafletMap({
   visibleLayers,
   showUnverified = false,
   routeOverlay,
+  citizenTheme = false,
+  heightClass = "min-h-[550px]",
   onMapClick,
   onSelectFeature,
 }: LeafletMapProps) {
@@ -91,12 +116,35 @@ export default function LeafletMap({
       zoomControl: true,
     });
 
-    // OpenStreetMap base tile layer with mandatory attribution
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}.png", {
+    const clientOverride = resolveClientEnvTileConfig();
+    let tileLayer = L.tileLayer(clientOverride?.url || DEFAULT_TILE_URL, {
       maxZoom: 19,
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
+      attribution: clientOverride?.attribution || DEFAULT_ATTRIBUTION,
     }).addTo(map);
+
+    let cancelled = false;
+    if (!clientOverride) {
+      api
+        .getMapConfig()
+        .then((cfg: any) => {
+          if (cancelled || !mapInstanceRef.current || !cfg?.tile_url) return;
+          let resolvedUrl: string = cfg.tile_url;
+          if (resolvedUrl.startsWith("/")) {
+            const origin = getBackendOrigin();
+            resolvedUrl = origin ? `${origin}${resolvedUrl}` : resolvedUrl.replace(/^\/api\/v1/, "/backend-api");
+          }
+          if (resolvedUrl !== DEFAULT_TILE_URL) {
+            tileLayer.remove();
+            tileLayer = L.tileLayer(resolvedUrl, {
+              maxZoom: cfg.max_zoom || 19,
+              attribution: cfg.attribution || DEFAULT_ATTRIBUTION,
+            }).addTo(map);
+          }
+        })
+        .catch(() => {
+          // Retain public OpenStreetMap fallback when offline
+        });
+    }
 
     // Initialize layer groups
     facilityLayerGroup.current = L.layerGroup().addTo(map);
@@ -115,6 +163,7 @@ export default function LeafletMap({
     mapInstanceRef.current = map;
 
     return () => {
+      cancelled = true;
       map.remove();
       mapInstanceRef.current = null;
     };
@@ -168,36 +217,45 @@ export default function LeafletMap({
     layersData.facilities.features.forEach((feature: any) => {
       const [lon, lat] = feature.geometry.coordinates;
       const props = feature.properties;
-      const isHospital = props.category === "hospital";
-      const isShelter = props.category === "shelter";
+      const cat = (props.category || "").toLowerCase();
 
-      const iconHtml = `
-        <div style="
-          background-color: ${isHospital ? "#e11d48" : isShelter ? "#2563eb" : "#475569"};
-          color: white;
-          width: 28px;
-          height: 28px;
-          border-radius: 50%;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          border: 2px solid white;
-          box-shadow: 0 2px 5px rgba(0,0,0,0.4);
-          font-size: 13px;
-          font-weight: bold;
-        ">
-          ${isHospital ? "H" : isShelter ? "S" : "P"}
-        </div>
-      `;
+      let customIcon: L.DivIcon;
+      if (citizenTheme) {
+        const isHospital = cat === "hospital";
+        const isShelter = cat === "shelter";
+        const isPoliceOrNdrf = cat === "police";
+        const isFireOrSupply = cat === "fire_station";
+        const badgeColor = isHospital
+          ? "#C81E2E"
+          : isShelter
+          ? "#17703D"
+          : isPoliceOrNdrf
+          ? "#00838F"
+          : isFireOrSupply
+          ? "#E07B00"
+          : "#0A3D91";
+        const badgeSymbol = isHospital ? "H" : isShelter ? "S" : isPoliceOrNdrf ? "N" : isFireOrSupply ? "F" : "P";
+        customIcon = L.divIcon({
+          html: `<div style="background-color:${badgeColor};color:white;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2.5px solid white;box-shadow:0 3px 8px rgba(15,31,61,0.32);font-size:13px;font-weight:800;">${badgeSymbol}</div>`,
+          className: "custom-facility-marker",
+          iconSize: [30, 30],
+          iconAnchor: [15, 15],
+        });
+      } else {
+        customIcon = L.divIcon({
+          html: facilityMarkerHtml(cat),
+          className: "ar-marker",
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
+        });
+      }
 
-      const customIcon = L.divIcon({
-        html: iconHtml,
-        className: "custom-facility-marker",
-        iconSize: [28, 28],
-        iconAnchor: [14, 14],
+      const label = `${props.name || "Emergency facility"} (${props.category || "facility"})`;
+      const marker = L.marker([lat, lon], { icon: customIcon, title: label, alt: label });
+      marker.on("add", () => {
+        const el = marker.getElement();
+        if (el) el.setAttribute("aria-label", label);
       });
-
-      const marker = L.marker([lat, lon], { icon: customIcon });
       marker.on("click", () => {
         onSelectFeature?.({
           type: "facility",
@@ -230,32 +288,26 @@ export default function LeafletMap({
       if (!showUnverified && st !== "verified") return;
 
       const style = STATUS_STYLE[st] || STATUS_STYLE.submitted;
-      const iconHtml = `
-        <div style="
-          background-color: ${style.bg};
-          color: white;
-          width: 26px;
-          height: 26px;
-          border-radius: 6px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          border: 2px solid #fff;
-          box-shadow: 0 2px 5px rgba(0,0,0,0.5);
-          font-size: 13px;
-        ">
-          ${style.icon}
-        </div>
-      `;
+      const customIcon = citizenTheme
+        ? L.divIcon({
+            html: `<div style="background-color:${style.bg};color:white;width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,0.5);font-size:13px;">${style.icon}</div>`,
+            className: "custom-incident-marker",
+            iconSize: [26, 26],
+            iconAnchor: [13, 13],
+          })
+        : L.divIcon({
+            html: incidentMarkerHtml(style.bg, st === "verified" || st === "submitted"),
+            className: "ar-marker",
+            iconSize: [30, 30],
+            iconAnchor: [15, 15],
+          });
 
-      const customIcon = L.divIcon({
-        html: iconHtml,
-        className: "custom-incident-marker",
-        iconSize: [26, 26],
-        iconAnchor: [13, 13],
+      const incLabel = `${style.label} ${(props.type || "incident").toUpperCase()} incident`;
+      const marker = L.marker([lat, lon], { icon: customIcon, title: incLabel, alt: incLabel });
+      marker.on("add", () => {
+        const el = marker.getElement();
+        if (el) el.setAttribute("aria-label", incLabel);
       });
-
-      const marker = L.marker([lat, lon], { icon: customIcon });
       marker.on("click", () => {
         onSelectFeature?.({
           type: "incident",
@@ -337,35 +389,36 @@ export default function LeafletMap({
     // 1. Flood zones
     routeOverlay.floodZones?.forEach((z, idx) => {
       const circle = L.circle([z.lat, z.lon], {
-        color: z.closed ? "#ef4444" : "#3b82f6",
-        fillColor: z.closed ? "#ef4444" : "#3b82f6",
-        fillOpacity: 0.28,
+        color: z.closed ? "#C81E2E" : "#2F80ED",
+        fillColor: z.closed ? "#C81E2E" : "#2F80ED",
+        fillOpacity: z.closed ? 0.24 : 0.20,
+        dashArray: z.closed ? "6, 4" : undefined,
         radius: z.radius_m,
         weight: 2,
       });
       circle.bindTooltip(
-        `<b>Flood Zone #${idx + 1}</b><br/>Radius: ${z.radius_m}m (${z.closed ? "CLOSED" : "Penalised"})`
+        `<b>Flood Zone #${idx + 1}</b><br/>Radius: ${Math.round(z.radius_m)}m (${z.closed ? "CLOSED" : "Waterlogged"})`
       );
       routeLayerGroup.current?.addLayer(circle);
     });
 
-    // 2. Naive route (red dashed)
+    // 2. Naive route (red dashed — blocked/risky route)
     if (routeOverlay.naivePath && routeOverlay.naivePath.length > 1) {
       const poly = L.polyline(
         routeOverlay.naivePath.map((p) => [p.lat, p.lon] as [number, number]),
-        { color: "#f87171", weight: 3, dashArray: "8, 6", opacity: 0.85 }
+        { color: "#C81E2E", weight: 3.5, dashArray: "8, 6", opacity: 0.85 }
       );
-      poly.bindTooltip("Normal shortest route (ignores flood)");
+      poly.bindTooltip("Direct route enters flood / closed road");
       routeLayerGroup.current.addLayer(poly);
     }
 
-    // 3. Safe A* route (emerald solid)
+    // 3. Safe A* route (crisp white casing + bright civic green path)
     if (routeOverlay.safePath && routeOverlay.safePath.length > 1) {
-      const poly = L.polyline(
-        routeOverlay.safePath.map((p) => [p.lat, p.lon] as [number, number]),
-        { color: "#10b981", weight: 4.5, opacity: 0.95 }
-      );
-      poly.bindTooltip("Safe flood-avoiding A* route");
+      const coords = routeOverlay.safePath.map((p) => [p.lat, p.lon] as [number, number]);
+      const casing = L.polyline(coords, { color: "#ffffff", weight: 8, opacity: 0.9 });
+      const poly = L.polyline(coords, { color: "#17703D", weight: 5, opacity: 0.98 });
+      poly.bindTooltip("Safe flood-avoiding evacuation route");
+      routeLayerGroup.current.addLayer(casing);
       routeLayerGroup.current.addLayer(poly);
     }
 
@@ -379,21 +432,56 @@ export default function LeafletMap({
       routeLayerGroup.current?.addLayer(line);
     });
 
-    // 5. Origin & Destination pins
-    const pin = (pt: LatLon, color: string, txt: string, title: string) => {
-      const icon = L.divIcon({
-        html: `<div style="background:${color};color:#fff;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid #fff;font-weight:bold;font-size:12px;box-shadow:0 2px 6px rgba(0,0,0,.5);">${txt}</div>`,
-        className: "custom-route-pin",
-        iconSize: [26, 26],
-        iconAnchor: [13, 13],
+    // 5. Origin & Destination pins (+ Live GPS accuracy halo when known)
+    if (routeOverlay.origin && routeOverlay.originAccuracyM && routeOverlay.originAccuracyM > 5) {
+      const accCircle = L.circle([routeOverlay.origin.lat, routeOverlay.origin.lon], {
+        color: "#1A73E8",
+        fillColor: "#1A73E8",
+        fillOpacity: 0.12,
+        weight: 1.5,
+        dashArray: "4, 4",
+        radius: Math.min(routeOverlay.originAccuracyM, 2500),
       });
-      const m = L.marker([pt.lat, pt.lon], { icon });
+      accCircle.bindTooltip(`GPS accuracy: ±${Math.round(routeOverlay.originAccuracyM)} m`);
+      routeLayerGroup.current.addLayer(accCircle);
+    }
+
+    const pin = (pt: LatLon, color: string, txt: string, title: string, halo = false) => {
+      const haloHtml = halo
+        ? `<div style="position:relative;display:flex;align-items:center;justify-content:center;width:36px;height:36px;">
+             <span style="position:absolute;inset:0;border-radius:50%;background:rgba(47,128,237,0.28);"></span>
+             <span style="position:relative;background:${color};color:#fff;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2.5px solid #fff;font-weight:800;font-size:10px;box-shadow:0 2px 6px rgba(10,61,145,0.45);">${txt}</span>
+           </div>`
+        : `<div style="background:${color};color:#fff;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2.5px solid #fff;font-weight:800;font-size:12px;box-shadow:0 2px 6px rgba(0,0,0,.4);">${txt}</div>`;
+
+      const size = halo ? 36 : 28;
+      const icon = L.divIcon({
+        html: haloHtml,
+        className: "custom-route-pin",
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2],
+      });
+      const m = L.marker([pt.lat, pt.lon], { icon, title, alt: title });
+      m.on("add", () => {
+        const el = m.getElement();
+        if (el) el.setAttribute("aria-label", title);
+      });
       m.bindTooltip(title);
       routeLayerGroup.current?.addLayer(m);
     };
-    if (routeOverlay.origin) pin(routeOverlay.origin, "#f59e0b", "A", "Origin");
-    if (routeOverlay.destination) pin(routeOverlay.destination, "#8b5cf6", "B", "Destination");
-  }, [routeOverlay]);
+    if (routeOverlay.origin) {
+      pin(
+        routeOverlay.origin,
+        citizenTheme ? "#1A73E8" : "#f59e0b",
+        citizenTheme ? "•" : "A",
+        routeOverlay.originLabel || (citizenTheme ? "Your Live Location (Tap map to adjust)" : "Origin"),
+        citizenTheme
+      );
+    }
+    if (routeOverlay.destination) {
+      pin(routeOverlay.destination, citizenTheme ? "#17703D" : "#8b5cf6", citizenTheme ? "✓" : "B", "Safe Destination");
+    }
+  }, [routeOverlay, citizenTheme]);
 
-  return <div ref={mapContainerRef} className="w-full h-full min-h-[550px] rounded-xl z-0" />;
+  return <div ref={mapContainerRef} className={`w-full h-full ${heightClass} rounded-xl z-0`} />;
 }

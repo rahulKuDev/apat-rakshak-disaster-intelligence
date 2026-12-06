@@ -6,12 +6,13 @@ from pathlib import Path
 from typing import Optional, List, Dict, Any
 from fastapi import UploadFile, BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, and_, or_
+from sqlalchemy import select, and_, or_, func
 from sqlalchemy.orm import selectinload
 from shapely.geometry import Point
 from geoalchemy2.shape import from_shape
 
 from app.models.report import CitizenReport, ReportMedia, ReportReview, ReportStatus
+from app.models.geography import District
 from app.models.user import User
 from app.models.audit import AuditEvent
 import app.db.session as db_session
@@ -19,8 +20,11 @@ from app.services.geography_service import geography_service
 from app.intelligence.scoring import ConfidenceScorer
 from app.intelligence.duplicate_detector import duplicate_detector
 from app.core.roles import Role
+from app.core.security import verify_report_upload_token
 from app.core.websocket import manager
+from app.api.v1.websocket import broadcast_incident_report
 from app.core.exceptions import (
+    AppException,
     EntityNotFoundException,
     PermissionDeniedException,
     DistrictAccessDeniedException,
@@ -146,9 +150,39 @@ class ReportService:
         longitude: float,
         background_tasks: BackgroundTasks,
     ) -> CitizenReport:
-        # 1. Resolve district from coordinates
+        if abs(latitude) < 0.001 and abs(longitude) < 0.001:
+            raise AppException(
+                message="Invalid (0, 0) coordinates. Provide valid GPS coordinates inside an active service district.",
+                status_code=422,
+                error_code="INVALID_COORDINATES",
+            )
+
+        # 1. Resolve district from coordinates (or nearest monitored district within 150 km)
         district_info = geography_service.resolve_district(latitude, longitude)
         district_id = district_info.get("id") if district_info else None
+        resolution_mode = "polygon_containment"
+        if not district_id:
+            d_rows = await db.execute(select(District))
+            monitored = d_rows.scalars().all()
+            nearest = None
+            nearest_km = float("inf")
+            for dist in monitored:
+                if dist.center_lat is not None and dist.center_lon is not None:
+                    dkm = geography_service.calculate_haversine_distance_km(
+                        latitude, longitude, dist.center_lat, dist.center_lon
+                    )
+                    if dkm < nearest_km:
+                        nearest_km = dkm
+                        nearest = dist
+            if nearest is not None and nearest_km <= 150.0:
+                district_id = nearest.id
+                resolution_mode = "nearest_monitored_district_fallback"
+            else:
+                raise AppException(
+                    message="Coordinates lie outside supported districts (>150 km from monitored centers).",
+                    status_code=422,
+                    error_code="DISTRICT_OUT_OF_BOUNDS",
+                )
 
         # 2. Fast initial baseline score
         user_role = user.role if user else "citizen"
@@ -176,7 +210,7 @@ class ReportService:
             actor=user.email if user else "anonymous",
             action="report_submitted",
             affected_record=f"CitizenReport:{report.id}",
-            details={"type": report.type, "district_id": district_id},
+            details={"type": report.type, "district_id": district_id, "district_resolution": resolution_mode},
         )
         db.add(audit)
         await db.commit()
@@ -202,6 +236,7 @@ class ReportService:
         user: Optional[User],
         report_id: int,
         file: UploadFile,
+        upload_token: Optional[str] = None,
     ) -> ReportMedia:
         # 1. Verify report exists
         q = await db.execute(select(CitizenReport).filter(CitizenReport.id == report_id))
@@ -209,9 +244,33 @@ class ReportService:
         if not report:
             raise EntityNotFoundException("CitizenReport", report_id)
 
-        # Permissions check: citizen can only upload to their own report
-        if user and user.normalized_role == Role.CITIZEN and report.user_id != user.id:
-            raise PermissionDeniedException("You can only upload attachments to your own reports.")
+        # Strict ownership / jurisdiction authorization:
+        # Anonymous uploads are allowed ONLY with a valid report-scoped upload_token on an anonymous report.
+        if user is not None:
+            role = user.normalized_role
+            if role == Role.SYSTEM_ADMIN:
+                pass
+            elif role == Role.STATE_ADMIN:
+                if report.district_id:
+                    d_res = await db.execute(select(District).filter(District.id == report.district_id))
+                    dist = d_res.scalar_one_or_none()
+                    if not dist or dist.state_id != user.assigned_state_id:
+                        raise PermissionDeniedException("Cannot upload media outside your assigned state.")
+                else:
+                    raise PermissionDeniedException("Cannot upload media to unassigned report.")
+            elif role == Role.DISTRICT_OFFICER:
+                if report.district_id != user.assigned_district_id:
+                    raise DistrictAccessDeniedException(user.assigned_district_id, report.district_id)
+            elif role == Role.CITIZEN:
+                if report.user_id != user.id:
+                    raise PermissionDeniedException("You can only upload attachments to your own reports.")
+            else:
+                raise PermissionDeniedException("Not authorized to attach media to this report.")
+        else:
+            if report.user_id is not None or not verify_report_upload_token(upload_token, report.id):
+                raise PermissionDeniedException(
+                    "Authentication or a valid report upload token from submission is required to attach media."
+                )
 
         # 2. Validate MIME content type
         content_type = file.content_type or ""
@@ -246,7 +305,12 @@ class ReportService:
         with open(destination_path, "wb") as f:
             f.write(file_bytes)
 
-        # 5. Persist record and boost report confidence
+        existing_media_count_res = await db.execute(
+            select(func.count()).select_from(ReportMedia).filter(ReportMedia.report_id == report.id)
+        )
+        existing_media_count = existing_media_count_res.scalar() or 0
+
+        # 5. Persist record and grant confidence boost once for first photographic proof
         relative_web_path = f"/uploads/{unique_filename}"
         media = ReportMedia(
             report_id=report.id,
@@ -256,13 +320,16 @@ class ReportService:
             content_type=content_type,
         )
         db.add(media)
+        await db.flush()
 
-        # Elevate confidence score due to photographic proof
-        report.confidence_score = min(1.0, report.confidence_score + 0.20)
+        # Store canonical API path (authenticated /reports/{report_id}/media/{media_id})
+        media.file_path = f"/api/v1/reports/{report.id}/media/{media.id}?f={unique_filename}"
+        if existing_media_count == 0:
+            report.confidence_score = min(1.0, report.confidence_score + 0.20)
         db.add(report)
 
         audit = AuditEvent(
-            actor=user.email if user else "anonymous",
+            actor=user.email if user else f"anonymous_report:{report.id}",
             action="report_media_uploaded",
             affected_record=f"CitizenReport:{report.id}",
             details={"file_name": file.filename, "file_size": file_size, "content_type": content_type},
@@ -271,6 +338,55 @@ class ReportService:
         await db.commit()
         await db.refresh(media)
         return media
+
+    @classmethod
+    async def get_report_media_for_access(
+        cls,
+        db: AsyncSession,
+        user: Optional[User],
+        report_id: int,
+        media_id: int,
+    ) -> tuple[ReportMedia, Path]:
+        """Retrieves verified/authorized media metadata and canonical safe path inside UPLOAD_DIR."""
+        q = await db.execute(
+            select(ReportMedia)
+            .join(CitizenReport, ReportMedia.report_id == CitizenReport.id)
+            .filter(ReportMedia.id == media_id, ReportMedia.report_id == report_id)
+        )
+        media = q.scalar_one_or_none()
+        if not media:
+            raise EntityNotFoundException("ReportMedia", media_id)
+
+        r_q = await db.execute(select(CitizenReport).filter(CitizenReport.id == report_id))
+        report = r_q.scalar_one_or_none()
+        if not report:
+            raise EntityNotFoundException("CitizenReport", report_id)
+
+        allowed = report.status == ReportStatus.VERIFIED
+        if not allowed and user is not None:
+            role = user.normalized_role
+            if role == Role.SYSTEM_ADMIN:
+                allowed = True
+            elif role == Role.STATE_ADMIN and report.district_id:
+                d_res = await db.execute(select(District).filter(District.id == report.district_id))
+                dist = d_res.scalar_one_or_none()
+                allowed = bool(dist and dist.state_id == user.assigned_state_id)
+            elif role == Role.DISTRICT_OFFICER:
+                allowed = report.district_id == user.assigned_district_id
+            elif report.user_id == user.id:
+                allowed = True
+
+        if not allowed:
+            raise PermissionDeniedException("Not authorized to view attachments for this report.")
+
+        # Support both legacy '/uploads/<fname>' and new '/api/v1/reports/<id>/media/<mid>?f=<fname>'
+        raw_path = media.file_path.split("f=")[-1] if "f=" in media.file_path else media.file_path
+        safe_name = Path(raw_path).name
+        upload_root = UPLOAD_DIR.resolve()
+        candidate = (upload_root / safe_name).resolve()
+        if candidate.parent != upload_root or not candidate.is_file():
+            raise EntityNotFoundException("MediaFile", media_id)
+        return media, candidate
 
     @classmethod
     async def get_public_verified_reports(
@@ -441,6 +557,12 @@ class ReportService:
             "status": report.status,
             "reviewer": officer.email,
         })
+        if report.district_id and decision_clean in {ReportStatus.VERIFIED, ReportStatus.RESOLVED, ReportStatus.REJECTED}:
+            await broadcast_incident_report(report.district_id, {
+                "report_id": report.id,
+                "status": report.status,
+                "decision": decision_clean,
+            })
         return report
 
     @classmethod
@@ -496,6 +618,12 @@ class ReportService:
             "reopened_count": report.reopened_count,
             "status": report.status,
         })
+        if report.district_id:
+            await broadcast_incident_report(report.district_id, {
+                "report_id": report.id,
+                "status": report.status,
+                "event": "reopened",
+            })
         return report
 
 

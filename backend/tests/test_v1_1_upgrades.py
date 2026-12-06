@@ -1,5 +1,6 @@
 """Tests for v1.1 upgrades: evacuation routing, draft alert isolation, district-scoped metrics, DFSI provenance."""
 from datetime import datetime, timedelta, timezone
+import pytest
 from fastapi.testclient import TestClient
 
 from app.core.rate_limit import LoginThrottle
@@ -114,3 +115,146 @@ def test_overview_includes_composite_risk_summary(client: TestClient):
     re = res.json()["risk_estimates"]
     assert "composite_risk_level" in re
     assert "calculated_score" in re
+
+
+def test_websocket_district_alerts_ping_and_broadcast(client: TestClient):
+    status_res = client.get("/ws/status?district_id=2")
+    assert status_res.status_code == 200
+    assert status_res.json()["district_id"] == 2
+
+    from app.api.v1.websocket import broadcast_alert_update, manager
+
+    with client.websocket_connect("/ws/alerts/2") as ws:
+        ws.send_json({"type": "ping"})
+        pong = ws.receive_json()
+        assert pong["type"] == "pong"
+
+        ws.send_json({"type": "subscribe", "district_id": 3})
+        ws.send_json({"type": "ping"})
+        assert ws.receive_json()["type"] == "pong"
+
+        assert hasattr(ws, "portal")
+        ws.portal.call(broadcast_alert_update, 2, {"alert_id": 99, "title": "Flood Watch"})
+        msg = ws.receive_json()
+        assert msg["type"] == "alert_update"
+        assert msg["data"]["alert"]["alert_id"] == 99
+
+    assert manager.get_connection_count(2) >= 0  # closed cleanly on portal thread
+    import time
+    for _ in range(20):
+        if manager.get_connection_count(2) == 0 and manager.get_connection_count(3) == 0:
+            break
+        time.sleep(0.02)
+    assert manager.get_connection_count(2) == 0
+    assert manager.get_connection_count(3) == 0
+    assert client.get("/ws/status?district_id=2").json()["active_connections"] == 0
+
+
+def test_officer_ws_blocks_anonymous_and_citizen_allows_officer(client: TestClient):
+    from starlette.websockets import WebSocketDisconnect
+
+    # 1. Anonymous rejected
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect("/api/v1/officer/ws") as ws:
+            ws.receive_text()
+
+    # 2. Citizen token rejected
+    cit_tok = _auth(client, "citizen@example.com", "Citizen@123456")["Authorization"].split(" ", 1)[1]
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect(f"/api/v1/officer/ws?token={cit_tok}") as ws:
+            ws.receive_text()
+
+    # 3. Officer token accepted
+    off_tok = _auth(client, "officer_mumbai@disastermgmt.gov", "Officer@123456")["Authorization"].split(" ", 1)[1]
+    with client.websocket_connect(f"/api/v1/officer/ws?token={off_tok}") as ws:
+        ws.send_text("ping")
+        assert ws.receive_text() == "pong"
+
+
+def test_citizen_blocked_from_all_admin_and_officer_apis(client: TestClient):
+    cit_headers = _auth(client, "citizen@example.com", "Citizen@123456")
+
+    protected_calls = [
+        ("GET", "/api/v1/officer/metrics", None),
+        ("GET", "/api/v1/officer/reports", None),
+        ("GET", "/api/v1/audit/events", None),
+        ("POST", "/api/v1/integrations/sync", None),
+        ("POST", "/api/v1/intelligence/duplicates/cluster", {"district_id": 2}),
+        ("POST", "/api/v1/replay/start", {"scenario": "monsoon_flood_scenario.json", "speed": 10.0}),
+        ("POST", "/api/v1/replay/reset", None),
+        ("POST", "/api/v1/response/route", {
+            "origin": {"lat": 19.07, "lon": 72.87},
+            "destination": {"lat": 19.10, "lon": 72.90},
+            "flood_zones": [],
+        }),
+    ]
+
+    for method, url, payload in protected_calls:
+        anon_res = client.request(method, url, json=payload)
+        assert anon_res.status_code in {401, 403}, f"Expected 401/403 for anon {method} {url}, got {anon_res.status_code}"
+
+        cit_res = client.request(method, url, json=payload, headers=cit_headers)
+        assert cit_res.status_code == 403, f"Expected 403 for citizen {method} {url}, got {cit_res.status_code}"
+
+
+def test_citizen_map_forecast_and_safe_route(client: TestClient):
+    f0 = client.get("/api/v1/map/forecast?district_id=2&horizon_hours=0")
+    assert f0.status_code == 200, f0.text
+    d0 = f0.json()
+    assert d0["horizon_hours"] == 0
+    assert d0["is_indicative"] is True
+    assert len(d0["timeline"]) == 4
+
+    f12 = client.get("/api/v1/map/forecast?district_id=2&horizon_hours=12")
+    assert f12.status_code == 200, f12.text
+    d12 = f12.json()
+    assert d12["horizon_hours"] == 12
+    assert d12["roads_at_risk_count"] >= d0["roads_at_risk_count"]
+    assert d12["flood_zones"][0]["radius_m"] > d0["flood_zones"][0]["radius_m"]
+
+    r_walk = client.post(
+        "/api/v1/map/safe-route",
+        json={"district_id": 2, "travel_mode": "walk", "preference": "safest", "horizon_hours": 12},
+    )
+    assert r_walk.status_code == 200, r_walk.text
+    rw = r_walk.json()
+    assert rw["travel_mode"] == "walk"
+    assert "flood_zones" in rw
+    assert rw["is_indicative"] is True
+    if rw.get("found"):
+        assert rw["estimated_minutes"] > 0
+        assert len(rw["path"]) >= 2
+
+    r_car = client.post(
+        "/api/v1/map/safe-route",
+        json={"district_id": 2, "travel_mode": "car", "preference": "fastest", "horizon_hours": 12},
+    )
+    assert r_car.status_code == 200, r_car.text
+    rc = r_car.json()
+    assert rc["travel_mode"] == "car"
+    if rw.get("found") and rc.get("found"):
+        assert rc["estimated_minutes"] < rw["estimated_minutes"]
+
+
+def test_map_config_never_leaks_api_key_and_mitra_endpoint(client: TestClient, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "MAP_PROVIDER", "maptiler")
+    monkeypatch.setattr(settings, "MAP_API_KEY", "SUPER_SECRET_MAP_KEY_12345")
+    res = client.get("/api/v1/map/config")
+    assert res.status_code == 200, res.text
+    cfg = res.json()
+    assert cfg["has_api_key"] is True
+    assert cfg["proxied"] is True
+    assert cfg["tile_url"] == "/api/v1/map/tiles/{z}/{x}/{y}.png"
+    assert "SUPER_SECRET_MAP_KEY_12345" not in res.text
+
+    mitra_res = client.post(
+        "/api/v1/overview/mitra",
+        json={"district_id": 2, "query": "nearest shelter camp", "locale": "en"},
+    )
+    assert mitra_res.status_code == 200, mitra_res.text
+    m = mitra_res.json()
+    assert m["district_name"]
+    assert m["is_indicative"] is True
+    assert len(m["answer"]) > 10

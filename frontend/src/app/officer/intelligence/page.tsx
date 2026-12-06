@@ -88,34 +88,38 @@ export default function OfficerIntelligencePage() {
   return (
     <div className="space-y-6">
       {/* Header with District Selector & Reload */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
-        <div className="flex items-center gap-3">
-          <div className="bg-cyan-600/20 text-cyan-400 p-2.5 rounded-lg border border-cyan-800/50">
-            <Cpu className="w-6 h-6" />
+      <div className="bg-[#12151a] border border-[#2a3039] rounded-lg p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-sm">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="bg-cyan-500/10 text-cyan-400 p-2.5 rounded-lg border border-cyan-500/25 shrink-0">
+            <Cpu className="w-5 h-5" />
           </div>
-          <div>
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              <span>Disaster Intelligence & Machine Learning Engine</span>
-              <span className="text-xs bg-cyan-950 text-cyan-400 px-2.5 py-0.5 rounded-full border border-cyan-800 font-mono">
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-lg font-bold text-white flex flex-wrap items-center gap-2">
+              <span>Disaster Intelligence &amp; Machine Learning Engine</span>
+              <span className="text-[11px] bg-cyan-950 text-cyan-300 px-2 py-0.5 rounded border border-cyan-800 font-mono">
                 Phase 5 Python Core
               </span>
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-[#8590a0] mt-0.5">
               Deterministic rule engines, explainable credibility scoring, and scikit-learn model benchmark
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-800">
-            <span className="text-xs text-slate-400 font-medium">District:</span>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="h-9 flex items-center gap-2 bg-[#0b0d11] px-3 rounded-lg border border-[#2a3039]">
+            <label htmlFor="intel-district" className="text-xs text-[#8590a0] font-medium">
+              District:
+            </label>
             <select
+              id="intel-district"
+              aria-label="District"
               value={districtId}
               onChange={(e) => setDistrictId(Number(e.target.value))}
               className="bg-transparent text-xs text-white font-bold focus:outline-none cursor-pointer"
             >
               {districts.map((d) => (
-                <option key={d.id} value={d.id} className="bg-slate-900 text-white">
+                <option key={d.id} value={d.id} className="bg-[#12151a] text-white">
                   {d.name}
                 </option>
               ))}
@@ -123,11 +127,12 @@ export default function OfficerIntelligencePage() {
           </div>
 
           <button
+            type="button"
             onClick={loadData}
             disabled={loading}
-            className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs px-3 py-2 rounded-lg border border-slate-700 transition"
+            className="h-9 inline-flex items-center gap-1.5 bg-[#0b0d11] hover:bg-[#1a1e25] text-slate-200 text-xs font-semibold px-3.5 rounded-lg border border-[#2a3039] whitespace-nowrap transition"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${loading ? "animate-spin" : ""}`} />
             <span>Refresh</span>
           </button>
         </div>
@@ -153,9 +158,9 @@ export default function OfficerIntelligencePage() {
       {/* SECTION 1: Indicative Multi-Hazard Risk Synthesis */}
       {districtRisk && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
             {/* Flood Risk Card */}
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 shadow-sm">
+            <div className="bg-[#12151a] border border-[#2a3039] rounded-lg p-5 flex flex-col justify-between gap-4 shadow-sm">
               <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                 <div className="flex items-center gap-2.5">
                   <div className="bg-blue-600/20 text-blue-400 p-2 rounded-lg border border-blue-800/40">
@@ -235,7 +240,7 @@ export default function OfficerIntelligencePage() {
             </div>
 
             {/* Landslide Risk Card */}
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 shadow-sm">
+            <div className="bg-[#12151a] border border-[#2a3039] rounded-lg p-5 flex flex-col justify-between gap-4 shadow-sm">
               <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                 <div className="flex items-center gap-2.5">
                   <div className="bg-amber-600/20 text-amber-400 p-2 rounded-lg border border-amber-800/40">
@@ -485,14 +490,14 @@ export default function OfficerIntelligencePage() {
           </div>
 
           {/* Confusion Matrix and Feature Importances */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2 items-stretch">
             {/* Confusion Matrix */}
-            <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
+            <div className="bg-[#0b0d11] p-4 rounded-lg border border-[#232831] space-y-3">
               <span className="text-xs font-bold text-white block">
                 Test Set Confusion Matrix (4x4 Multiclass)
               </span>
-              <div className="overflow-x-auto">
-                <table className="w-full text-center text-xs">
+              <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Confusion matrix table">
+                <table className="w-full text-center text-xs tabular-nums border-collapse">
                   <thead>
                     <tr className="text-slate-400 border-b border-slate-800">
                       <th className="p-2 text-left">Actual \ Pred</th>
@@ -627,34 +632,37 @@ export default function OfficerIntelligencePage() {
         <form onSubmit={handleEvaluateConfidence} className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="md:col-span-2 space-y-3">
             <div>
-              <label className="text-xs text-slate-300 block mb-1 font-medium">Incident Description:</label>
+              <label htmlFor="intel-desc" className="text-xs text-slate-300 block mb-1 font-medium">Incident Description:</label>
               <textarea
+                id="intel-desc"
                 value={testDesc}
                 onChange={(e) => setTestDesc(e.target.value)}
                 rows={3}
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-indigo-500"
+                className="w-full bg-[#0b0d11] border border-[#2a3039] rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-orange-500"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-xs text-slate-300 block mb-1">Latitude:</label>
+                <label htmlFor="intel-lat" className="text-xs text-slate-300 block mb-1">Latitude:</label>
                 <input
+                  id="intel-lat"
                   type="number"
                   step="0.0001"
                   value={testLat}
                   onChange={(e) => setTestLat(Number(e.target.value))}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-white"
+                  className="w-full h-9 bg-[#0b0d11] border border-[#2a3039] rounded-lg px-2.5 text-xs text-white tabular-nums"
                 />
               </div>
               <div>
-                <label className="text-xs text-slate-300 block mb-1">Longitude:</label>
+                <label htmlFor="intel-lon" className="text-xs text-slate-300 block mb-1">Longitude:</label>
                 <input
+                  id="intel-lon"
                   type="number"
                   step="0.0001"
                   value={testLon}
                   onChange={(e) => setTestLon(Number(e.target.value))}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-white"
+                  className="w-full h-9 bg-[#0b0d11] border border-[#2a3039] rounded-lg px-2.5 text-xs text-white tabular-nums"
                 />
               </div>
             </div>

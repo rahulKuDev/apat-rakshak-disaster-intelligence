@@ -1,47 +1,28 @@
-# COMPLETE PROJECT AUDIT: Apat-Rakshak (India Disaster Intelligence & Emergency Response Platform)
+# SECURITY & ARCHITECTURE AUDIT: Apat-Rakshak (India Disaster Intelligence & Emergency Response Platform)
 
-**Audited Date:** 2026-12-01  
-**Target Platform:** Python 3.12+ FastAPI Core + Next.js 14 Government & Citizen Portals + PostGIS + Scikit-Learn ML.
+**Updated:** 2026-12-05  
+**Target Platform:** Python 3.12+ FastAPI Core + Next.js 14 Isolated Citizen (:3000) & Admin (:3001) Portals + PostGIS + Scikit-Learn ML.
 
 ---
 
 ## 1. Executive Summary
-The project repository (`disaster-intelligence-platform-v1.1`) is a sophisticated capstone project designed for disaster response in India. It features a FastAPI backend with spatial querying via PostGIS/SQLite, an ML engine (Flood risk v2, feature provenance, confidence scoring), and a Next.js frontend with Leaflet mapping and role-based access control.
+The repository implements a FastAPI backend with PostGIS/SQLite spatial fallback, an ML intelligence layer, and isolated Next.js frontends for Citizen safety (`:3000`) and Government Command (`:3001`).
+
+## 2. Known Pilot Boundaries & Limitations (Verified)
+1. **Indicative Models Only (`NOT Official Warnings`):**
+   - `FloodModelV2` was trained on Punjab historical district data (`0.58%` extreme positive class rate) and acts strictly as a *triage aid* (paired with deterministic IMD rainfall rule overrides outside Punjab).
+   - `Landslide v1` (`landslide_ml_service.py`) is explicitly marked **`DEMO_ONLY`** because synthetic terrain labels were correlated with elevation heuristics; rely on GSI rainfall triggers until `v2` DEM training is completed.
+2. **Pilot Region Alignment:** Seeded operational boundaries & officer accounts target **Maharashtra** districts (`Mumbai City`, `Mumbai Suburban`, `Thane`, `Pune`). Before live rollout in Punjab or another state, replace `data/geo/*.json` and seeded district boundaries consistently.
+3. **LLM / Web Push Configuration:** AI Mitra uses `GEMINI_MODEL` (`gemini-2.0-flash` by default) only when `GEMINI_API_KEY` is supplied, with deterministic 12-language fallback and prompt-injection fencing. Web Push requires configuring `NEXT_PUBLIC_VAPID_PUBLIC_KEY`.
+4. **Helpline Directory:** Default emergency helplines (`112`, `108`, `101`, `1070`, `011-24363260`) are centralized in backend config & `frontend/src/lib/siteConfig.ts`; verify local DDMA numbers before production launch.
+
+## 3. Hardening Implemented (2026-12-05)
+- **Upload Ownership & Media Privacy:** Removed public `/uploads` mount & proxy rewrite; anonymous report media requires scoped `X-Upload-Token`, and downloads require authorized access via `/api/v1/reports/{report_id}/media/{media_id}`.
+- **Portal Isolation:** Citizen origin Next.js middleware & Nginx block `/officer*`, `/backend-api/officer*`, `/backend-api/audit*`, `/backend-api/intelligence*`, `/backend-api/replay*`, `/backend-api/response*`, and `/uploads*`.
+- **Auth & Ledger:** Enforced strong 8+ char mixed-character passwords, persisted `RevokedToken` table (Alembic `0004_security_revoked_tokens`), `/auth/logout`, `/auth/change-password`, admin account deactivation, and logged `login_success`, `login_failed`, and `login_locked_out` events to `AuditEvent`.
+- **Rate Limits & Coordinate Integrity:** Added sliding-window rate limits for reports, media uploads, AI Mitra, and IP+account login throttling; rejected `(0,0)` & out-of-district coordinates.
+- **Health & Deploy:** `/health` verifies active DB connectivity (`SELECT 1`); Compose defaults to non-dev `ENVIRONMENT=production`, internal loopback DB/Redis ports, wired `nginx` security headers, synced `package-lock.json`, and safe `sw.js` cache exclusions.
+- **Frontend Accessibility:** Fixed React hydration `#425`, removed pinch-zoom restrictions, resolved horizontal scroll at 1280px/390px, enforced WCAG AA contrast (`#17703D` / orange-700), named Leaflet marker controls, and completed translations across all 12 supported locales.
 
 ---
-
-## 2. Repository Inventory & Component Breakdown
-
-### A. Backend (`backend/`)
-* **Framework:** FastAPI (`app/main.py`) with structured routers under `/api/v1`.
-* **Database & Migrations:** SQLAlchemy + Alembic migrations + SpatialLite/PostGIS SQLite local fallback (`disaster_local.db`).
-* **Security & Auth:** JWT authentication, 4-role RBAC (`citizen`, `district_officer`, `state_admin`, `system_admin`), login lockout mechanism, file upload magic-byte sniffing.
-* **Services & Intelligence:** 
-  * Location resolution point-in-polygon (`/locations/resolve`).
-  * Flood risk v2 model (balanced logistic regression + IMD rule overrides).
-  * TF-IDF cosine similarity + Haversine duplicate grouping.
-  * 5-factor confidence scoring.
-  * Routing, Impact Estimation, Resource Allocation, and What-If simulation endpoints.
-
-### B. Frontend (`frontend/`)
-* **Framework:** Next.js 14 (App Router / Pages architecture), Tailwind CSS, Lucide icons, Leaflet.
-* **Panels:** 
-  * Citizen Portal (`/`, `/alerts`, `/map`, `/report`, `/awareness`)
-  * Government Command Dashboard (`/officer`, `/queue`, `/alerts/new`, `/map`, `/intelligence`, `/officer/response`)
-* **Mobile / PWA:** Capacitor configured (`capacitor.config.json`) for Android deployment (`npm run cap:sync`).
-
-### C. Machine Learning (`ml/`)
-* **Flood Model v2:** Trained pipelines (`ml/training/train_flood_v2.py`) with cross-validation and calibration metadata.
-* **Landslide Model:** Audited and flagged as `DEMO_ONLY` / invalid due to synthetic terrain/label correlation in v1; v2 pipeline prepared.
-
----
-
-## 3. Identified Gaps, Issues, and Recommendations
-
-1. **Database & Spatial Drivers:** Ensure PostgreSQL + PostGIS container in Docker Compose is active for production deployments, while SQLite local fallback supports offline/local testing.
-2. **Frontend-Backend Integration:** The missing `frontend/src/lib/api.ts` has been restored, and `.gitignore` rules updated to allow clean Next.js production builds.
-3. **Model & Data Alignment:** Maharashtra administrative boundary seed data aligns with government officer accounts, while ML training data uses Punjab features; pilot standardisation is documented for final deployment.
-4. **Mobile APK Build Pipeline:** Static export configured via Capacitor (`npm run cap:sync`), ready for Android Studio APK generation.
-
----
-*Audit Status: Completed Successfully.*
+*Status: Hardening applied; verify Docker/PostGIS, live Gemini keys, and Android Capacitor APK in target deployment environment.*

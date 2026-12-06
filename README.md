@@ -422,17 +422,25 @@ cp .env.example .env
 docker compose up --build -d
 ```
 
-### 8.3. Service Ports & Health Checks
-| Service | Container Name | Port | Health Check |
+### 8.3. Service Ports, Dual-Portal Architecture & Health Checks
+| Service | Container Name | Port / Proxy | Purpose & Verification |
 | :--- | :--- | :--- | :--- |
-| **Frontend Web** | `cap_frontend` | `http://localhost:3000` | HTTP 200 on `/` |
-| **Backend API** | `cap_api` | `http://localhost:8000` | HTTP 200 on `/api/v1/health` |
-| **Background Worker** | `cap_worker` | Daemon | Persistent polling loop |
-| **PostgreSQL + PostGIS** | `cap_db` | `localhost:5433` (5432 internal)| `pg_isready` |
-| **Redis Cache** | `cap_redis` | `localhost:6379` | `redis-cli ping` |
+| **Citizen Web Portal** | `cap_frontend` | `http://localhost:3000` (Nginx `:80`) | Public Citizen Safety UI (blocks `/officer*` and `/backend-api/officer*`) |
+| **Government Admin Portal** | `cap_admin_portal` | `http://localhost:3001` (Nginx `:3081`) | Restricted Officer/Admin Command Center (`PORTAL_MODE=admin`) |
+| **Backend API** | `cap_api` | `http://127.0.0.1:8000` | FastAPI core; `/health` runs live `SELECT 1` DB connectivity probe |
+| **Nginx Reverse Proxy** | `cap_nginx` | `:80` (Citizen), `:3081` (Admin) | Security headers (CSP, `X-Frame-Options`, `nosniff`), API rate limits, TLS termination hook |
+| **Background Worker** | `cap_worker` | Daemon | Persistent telemetry & replay polling loop |
+| **PostgreSQL + PostGIS** | `cap_db` | `127.0.0.1:5433` (`5432` internal) | `pg_isready`, Alembic migrations (`alembic upgrade head`) |
+| **Redis Cache** | `cap_redis` | `127.0.0.1:6379` | Login throttle + per-endpoint rate limiting (`--requirepass` / internal net) |
+
+> **Security & Operations Notes:**
+> - **Media Privacy:** Public `/uploads` static exposure has been removed. Attachments upload with authenticated user or report-scoped `X-Upload-Token` and download solely via `/api/v1/reports/{report_id}/media/{media_id}`.
+> - **Authentication & Audit Ledger:** Enforces 8+ character complex passwords, token `jti` revocation (`/api/v1/auth/logout`, `/change-password`), admin deactivation (`/users/{id}/status`), and records login successes/failures/lockouts into `audit_events`.
+> - **Pilot & ML Scope:** Seed geography targets Maharashtra districts (`1–4`); `FloodModelV2` uses Punjab training weights with deterministic IMD rule fallback elsewhere (`indicative triage aid`), and `Landslide v1` is marked `DEMO_ONLY`.
+> - **Local Python Setup:** Backend tests use `.venv` (`backend/requirements.txt`). Root dataset scripts require `pyarrow` (`ml/requirements.txt`).
 
 ### 8.4. Default User Credentials (development only)
-> Outside `ENVIRONMENT=development` these accounts get random passwords (printed once in the API log) unless `SEED_*_PASSWORD` variables are set.
+> Outside `ENVIRONMENT=development` these accounts get random passwords (printed once in the API log) unless `SEED_*_PASSWORD` variables are set. Docker Compose defaults to `ENVIRONMENT=production` with `AUTO_CREATE_TABLES=false` (run `alembic upgrade head` on initial deploy).
 
 | Role | Email | Password | Assigned District |
 | :--- | :--- | :--- | :--- |
@@ -442,11 +450,14 @@ docker compose up --build -d
 | **District Officer** | `officer_pune@disastermgmt.gov` | `Officer@123456` | Pune (ID: 4) |
 | **Citizen** | `citizen@example.com` | `Citizen@123456` | Public User |
 
-### 8.5. Running Automated Tests & Benchmark
+### 8.5. Running Automated Tests
 ```bash
-# Run complete automated pytest suite (61 tests)
-docker compose exec -T api pytest -v
+# Backend security + API suite (SQLite in-memory via FastAPI TestClient)
+.\.venv\Scripts\python.exe -m pytest backend/tests -v
 
-# Run the live Success Criteria Benchmark
-docker compose exec -T api python benchmark_success_criteria.py
+# Frontend lint, typecheck & automated security/i18n verification
+cd frontend
+npx tsc --noEmit
+npm run lint
+npm test
 ```

@@ -11,6 +11,8 @@
 
 # next.js
 /.next/
+/.next-admin/
+/.next-mobile/
 /out/
 /.next/cache/
 

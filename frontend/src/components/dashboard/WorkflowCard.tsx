@@ -26,46 +26,55 @@ export default function WorkflowCard({
   badgeVariant = "warning",
 }: WorkflowCardProps) {
   const colorClasses = {
-    blue: "bg-blue-600/10 border-blue-500/20 text-blue-400 group-hover:scale-105",
-    orange: "bg-orange-600/10 border-orange-500/20 text-orange-400 group-hover:scale-105",
-    purple: "bg-purple-600/10 border-purple-500/20 text-purple-400 group-hover:scale-105",
-    emerald: "bg-emerald-600/10 border-emerald-500/20 text-emerald-400 group-hover:scale-105",
-    indigo: "bg-indigo-600/10 border-indigo-500/20 text-indigo-400 group-hover:scale-105",
-    rose: "bg-rose-600/10 border-rose-500/20 text-rose-400 group-hover:scale-105",
+    blue: "bg-blue-500/10 border-blue-500/25 text-blue-400",
+    orange: "bg-orange-500/10 border-orange-500/25 text-orange-400",
+    purple: "bg-purple-500/10 border-purple-500/25 text-purple-400",
+    emerald: "bg-emerald-500/10 border-emerald-500/25 text-emerald-400",
+    indigo: "bg-indigo-500/10 border-indigo-500/25 text-indigo-400",
+    rose: "bg-rose-500/10 border-rose-500/25 text-rose-400",
   };
 
   const badgeClasses = {
-    critical: "bg-red-900/50 text-red-300 border-red-800",
-    warning: "bg-amber-900/50 text-amber-300 border-amber-800",
-    success: "bg-emerald-900/50 text-emerald-300 border-emerald-800",
+    critical: "bg-red-950 text-red-300 border-red-800",
+    warning: "bg-amber-950 text-amber-300 border-amber-800",
+    success: "bg-emerald-950 text-emerald-300 border-emerald-800",
   };
 
   return (
     <Link
       href={href}
-      className="bg-slate-900 hover:bg-slate-850 border border-slate-800 p-4 rounded-xl flex items-center justify-between transition group shadow-sm block"
+      className="bg-[#12151a] hover:bg-[#1a1e25] border border-[#2a3039] hover:border-slate-600 p-3.5 rounded-lg flex items-center justify-between gap-3 transition group shadow-sm"
     >
-      <div className="flex items-center gap-3">
-        <div className={`${colorClasses[statusColor]} p-2.5 rounded-lg`}>
-          <Icon className="w-5 h-5" />
+      <div className="flex items-center gap-3 min-w-0">
+        <div className={`${colorClasses[statusColor]} border p-2.5 rounded-lg shrink-0`}>
+          <Icon className="w-4 h-4" />
         </div>
-        <div>
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="font-bold text-sm text-white block">
-              {title}
-            </span>
+            <span className="font-semibold text-sm text-white truncate">{title}</span>
             {count !== undefined && (
-              <span className={`text-xs font-bold px-2 py-0.5 rounded ${badgeClasses[badgeVariant || "warning"]}`}>
+              <span
+                className={`text-[11px] font-bold px-2 py-0.5 rounded border tabular-nums shrink-0 ${
+                  badgeClasses[badgeVariant]
+                }`}
+              >
                 {count}
               </span>
             )}
+            {badge && (
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded border uppercase shrink-0 ${
+                  badgeClasses[badgeVariant]
+                }`}
+              >
+                {badge}
+              </span>
+            )}
           </div>
-          <span className="text-xs text-slate-400 block">
-            {description}
-          </span>
+          <span className="text-xs text-[#8590a0] block truncate mt-0.5">{description}</span>
         </div>
       </div>
-      <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-white transition" />
+      <ArrowRight className="w-4 h-4 text-[#8590a0] group-hover:text-white group-hover:translate-x-0.5 transition shrink-0" />
     </Link>
   );
 }

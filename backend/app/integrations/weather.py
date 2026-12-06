@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from typing import Any, List, Dict
 import httpx
 
+from app.core.config import settings
 from app.integrations.base import HazardSource
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -75,6 +76,18 @@ class WeatherLiveSource(HazardSource):
         self.location_name = location_name
 
     async def fetch(self) -> Any:
+        if settings.OPENWEATHER_API_KEY:
+            ow_url = (
+                f"https://api.openweathermap.org/data/2.5/weather?"
+                f"lat={self.lat}&lon={self.lon}&units=metric&appid={settings.OPENWEATHER_API_KEY}"
+            )
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.get(ow_url)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    data["_provider"] = "openweather"
+                    return data
+
         url = (
             f"https://api.open-meteo.com/v1/forecast?"
             f"latitude={self.lat}&longitude={self.lon}&"
@@ -86,6 +99,33 @@ class WeatherLiveSource(HazardSource):
             return resp.json()
 
     def normalize(self, raw_data: Any) -> List[Dict[str, Any]]:
+        if raw_data.get("_provider") == "openweather":
+            main = raw_data.get("main", {})
+            wind = raw_data.get("wind", {})
+            rain = raw_data.get("rain", {})
+            dt_epoch = raw_data.get("dt")
+            obs_dt = datetime.fromtimestamp(dt_epoch, tz=timezone.utc) if dt_epoch else datetime.now(timezone.utc)
+            precip = float(rain.get("1h") or 0.0)
+            temp = float(main.get("temp", 0.0))
+            humidity = float(main.get("humidity", 0.0))
+            wind_kmh = round(float(wind.get("speed", 0.0)) * 3.6, 2)
+            coord = raw_data.get("coord", {})
+            return [{
+                "hazard_type": "rainfall",
+                "station_id": "OPENWEATHER_LIVE",
+                "location_name": raw_data.get("name") or self.location_name,
+                "latitude": float(coord.get("lat", self.lat)),
+                "longitude": float(coord.get("lon", self.lon)),
+                "observed_time": obs_dt,
+                "values": {
+                    "rainfall_1h_mm": precip,
+                    "temperature_c": temp,
+                    "humidity_pct": humidity,
+                    "wind_speed_kmh": wind_kmh,
+                    "source_api": "OpenWeatherMap",
+                },
+            }]
+
         current = raw_data.get("current", {})
         time_str = current.get("time")
         if time_str:

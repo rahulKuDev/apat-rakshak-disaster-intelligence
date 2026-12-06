@@ -8,7 +8,7 @@ route, and it is compared with the naive shortest route so the benefit is measur
 
 Road data:
   * `build_grid_graph` makes a synthetic street grid over a bounding box (demo / tests).
-  * `RoadGraph.from_geojson_lines` loads real roads (LineString features, e.g. exported from OSM
+  * 'RoadGraph.from_geojson_lines` loads real roads (LineString features, e.g. exported from OSM
     with osmnx / Overpass) so the same code runs on real networks.
 """
 import heapq
@@ -143,10 +143,11 @@ def _route_touches_flood(graph: RoadGraph, path: List[int], zones: Sequence[Floo
 
 
 def safest_route(graph: RoadGraph, origin: LatLon, destination: LatLon,
-                 zones: Sequence[FloodZone] = (), speed_kmh: float = 30.0) -> Dict:
+                 zones: Sequence[FloodZone] = (), speed_kmh: float = 30.0,
+                 closed_threshold: float = 0.8, max_penalty: float = 5.0) -> Dict:
     s, t = graph.nearest_node(*origin), graph.nearest_node(*destination)
     naive = astar(graph, s, t, zones=())
-    safe = astar(graph, s, t, zones=zones)
+    safe = astar(graph, s, t, zones=zones, closed_threshold=closed_threshold, max_penalty=max_penalty)
     if safe is None:
         return {"found": False, "reason": "No feasible route avoiding closed flood zones.",
                 "naive_route_enters_flood": bool(naive and zones and _route_touches_flood(graph, naive[0], zones))}
@@ -179,6 +180,9 @@ def find_evacuation_route(
     category: Optional[str] = "shelter",
     roads_geojson: Optional[dict] = None,
     max_grid_span_deg: float = 0.5,
+    speed_kmh: float = 30.0,
+    closed_threshold: float = 0.8,
+    max_penalty: float = 5.0,
 ) -> Dict:
     """
     Find the safest reachable emergency facility (shelter or hospital) avoiding flood zones.
@@ -217,7 +221,15 @@ def find_evacuation_route(
             graph = build_grid_graph(min(lats) - margin, min(lons) - margin, max(lats) + margin, max(lons) + margin)
 
         evaluated += 1
-        route = safest_route(graph, origin, dest, zones=zones)
+        route = safest_route(
+            graph,
+            origin,
+            dest,
+            zones=zones,
+            speed_kmh=speed_kmh,
+            closed_threshold=closed_threshold,
+            max_penalty=max_penalty,
+        )
         if route.get("found"):
             if best_route is None or route["distance_m"] < best_route["distance_m"]:
                 best_route = route
@@ -233,11 +245,13 @@ def find_evacuation_route(
     return {
         **best_route,
         "target_facility": {
+            "id": best_fac.get("id"),
             "name": best_fac["name"],
             "category": best_fac["category"],
             "latitude": best_fac["latitude"],
             "longitude": best_fac["longitude"],
             "capacity": best_fac.get("capacity"),
+            "contact_number": best_fac.get("contact_number"),
         },
         "candidates_evaluated": evaluated,
     }

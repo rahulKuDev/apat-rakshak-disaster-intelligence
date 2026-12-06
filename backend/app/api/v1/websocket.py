@@ -20,33 +20,33 @@ class ConnectionManager:
         self.active_connections: Dict[int, Set[WebSocket]] = {}
         self.district_subscriptions: Dict[str, Set[int]] = {}  # client_id -> districts
 
-    async def connect(self, websocket: WebSocket, district_id: int, client_id: str = None) -> None:
-        """Accept and register a WebSocket connection."""
-        await websocket.accept()
-
+    def _register_subscription(self, websocket: WebSocket, district_id: int, client_id: str = None) -> None:
+        """Register an already-accepted WebSocket to a district channel."""
         if district_id not in self.active_connections:
             self.active_connections[district_id] = set()
-
         self.active_connections[district_id].add(websocket)
 
-        # Track district subscriptions for client
         if client_id:
             if client_id not in self.district_subscriptions:
                 self.district_subscriptions[client_id] = set()
             self.district_subscriptions[client_id].add(district_id)
 
+    async def connect(self, websocket: WebSocket, district_id: int, client_id: str = None) -> None:
+        """Accept and track a new WebSocket connection for a district."""
+        await websocket.accept()
+        self._register_subscription(websocket, district_id, client_id)
         logger.info(f"WebSocket connected for district {district_id}, total: {len(self.active_connections.get(district_id, set()))}")
 
     def disconnect(self, websocket: WebSocket, client_id: str = None) -> None:
-        """Remove a WebSocket connection."""
-        # Find which district this connection belongs to
+        """Remove a WebSocket connection from all subscribed districts."""
         for district_id, connections in list(self.active_connections.items()):
             if websocket in connections:
                 connections.discard(websocket)
                 if not connections:
                     del self.active_connections[district_id]
                 logger.info(f"Disconnected from district {district_id}")
-                break
+        if client_id:
+            self.district_subscriptions.pop(client_id, None)
 
         # Clean up client subscriptions
         if client_id and client_id in self.district_subscriptions:
@@ -143,10 +143,10 @@ async def websocket_alerts_endpoint(
                 if msg_type == "ping":
                     await manager.send_pong(websocket)
                 elif msg_type == "subscribe":
-                    # Dynamic subscription to additional districts
+                    # Dynamic subscription to additional districts without re-accepting
                     new_district = data.get("district_id")
-                    if new_district:
-                        await manager.connect(websocket, new_district, client_id)
+                    if new_district is not None:
+                        manager._register_subscription(websocket, int(new_district), client_id)
                 elif msg_type == "unsubscribe":
                     # Client can explicitly disconnect
                     pass
@@ -158,9 +158,9 @@ async def websocket_alerts_endpoint(
 
     except WebSocketDisconnect:
         logger.info(f"WebSocket disconnected for district {district_id}")
-        manager.disconnect(websocket, client_id)
     except Exception as e:
         logger.error(f"WebSocket error for district {district_id}: {e}")
+    finally:
         manager.disconnect(websocket, client_id)
 
 

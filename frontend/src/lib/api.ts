@@ -3,9 +3,49 @@
  */
 import type { State, District } from "@/types";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
-const API_WS_BASE = process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000";
-const TOKEN_KEY = "cap_access_token";
+export const PORTAL_MODE = process.env.NEXT_PUBLIC_PORTAL_MODE === "admin" ? "admin" : "citizen";
+const RAW_API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1").replace(/\/+$/, "");
+const RAW_WS_BASE = (process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000").replace(/\/+$/, "");
+
+function adaptLocalhostUrl(rawUrl: string): string {
+  if (typeof window === "undefined" || rawUrl.startsWith("/")) return rawUrl;
+  const host = window.location.hostname;
+  if (!host || host === "localhost" || host === "127.0.0.1") return rawUrl;
+  // When opened via LAN IP from phone/other device, point localhost backend calls to same LAN host
+  return rawUrl.replace("://localhost", `://${host}`).replace("://127.0.0.1", `://${host}`);
+}
+
+export function getApiBase(): string {
+  return adaptLocalhostUrl(RAW_API_BASE);
+}
+
+export function getWsBase(): string {
+  return adaptLocalhostUrl(RAW_WS_BASE);
+}
+
+export function getBackendOrigin(): string {
+  const base = getApiBase();
+  if (base.startsWith("/")) return "";
+  return base.replace(/\/api\/v1$/i, "");
+}
+
+export function resolveMediaUrl(filePath?: string | null, reportId?: number, mediaId?: number): string {
+  if (reportId && mediaId) {
+    return `${getApiBase()}/reports/${reportId}/media/${mediaId}`;
+  }
+  if (!filePath) return "";
+  if (/^https?:\/\//i.test(filePath)) return filePath;
+  if (filePath.startsWith("/api/v1/")) {
+    return `${getApiBase()}${filePath.slice("/api/v1".length)}`;
+  }
+  const clean = filePath.startsWith("/") ? filePath : `/${filePath.replace(/^data\//i, "")}`;
+  const origin = getBackendOrigin();
+  return origin ? `${origin}${clean}` : clean;
+}
+
+export const API_BASE = RAW_API_BASE;
+export const API_WS_BASE = RAW_WS_BASE;
+const TOKEN_KEY = PORTAL_MODE === "admin" ? "cap_admin_access_token" : "cap_citizen_access_token";
 
 function qs(params: Record<string, string | number | boolean | undefined | null>): string {
   const u = new URLSearchParams();
@@ -43,7 +83,7 @@ class ApiClient {
     const token = this.getToken();
     if (token) headers["Authorization"] = `Bearer ${token}`;
 
-    const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+    const res = await fetch(`${getApiBase()}${path}`, { ...init, headers });
     if (!res.ok) {
       let detail = `Request failed (${res.status})`;
       try {
@@ -70,9 +110,35 @@ class ApiClient {
     this.setToken(res.access_token);
     return { ...res, email };
   }
+  async logout() {
+    try {
+      if (this.getToken()) {
+        await this.post("/auth/logout");
+      }
+    } catch {
+      /* ignore network/already-expired logout error */
+    } finally {
+      this.setToken(null);
+      if (typeof navigator !== "undefined" && navigator.serviceWorker?.controller) {
+        navigator.serviceWorker.controller.postMessage({ type: "CLEAR_API_CACHE" });
+      }
+    }
+  }
+  changePassword(current_password: string, new_password: string) {
+    return this.post("/auth/change-password", { current_password, new_password });
+  }
   getMe() { return this.request("/auth/me"); }
   register(data: { email: string; full_name: string; password: string }) {
     return this.post("/auth/register", data);
+  }
+  async fetchMediaObjectUrl(url: string): Promise<string> {
+    const headers: Record<string, string> = {};
+    const token = this.getToken();
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+    const res = await fetch(url, { headers });
+    if (!res.ok) throw new Error(`Failed to fetch protected media (${res.status})`);
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
   }
 
   // ---- locations ----
@@ -82,6 +148,10 @@ class ApiClient {
 
   // ---- public views ----
   getDistrictOverview(districtId: number) { return this.request(`/overview${qs({ district_id: districtId })}`); }
+  askAiMitra(data: { district_id: number; query: string; locale?: string; user_lat?: number; user_lon?: number }) {
+    return this.post("/overview/mitra", data);
+  }
+  getMapConfig() { return this.request("/map/config"); }
   getMapLayers(districtId?: number) { return this.request(`/map/layers${qs({ district_id: districtId })}`); }
   getActiveAlerts(districtId?: number) { return this.request(`/alerts${qs({ district_id: districtId, status: "active" })}`); }
   getAwareness(hazard: string, stage: string, language: string) {
@@ -92,10 +162,12 @@ class ApiClient {
   submitReport(data: { type: string; description: string; latitude: number; longitude: number }) {
     return this.post("/reports", data);
   }
-  uploadReportMedia(reportId: number, file: File) {
+  uploadReportMedia(reportId: number, file: File, uploadToken?: string) {
     const form = new FormData();
     form.append("file", file);
-    return this.request(`/reports/${reportId}/media`, { method: "POST", body: form });
+    const headers: Record<string, string> = {};
+    if (uploadToken) headers["X-Upload-Token"] = uploadToken;
+    return this.request(`/reports/${reportId}/media`, { method: "POST", body: form, headers });
   }
   getMyReports() { return this.request("/reports/my"); }
 
@@ -136,6 +208,42 @@ class ApiClient {
 
   // ---- response planning (v1.1) ----
   getFacilities(districtId: number) { return this.request(`/locations/facilities${qs({ district_id: districtId })}`); }
+  getNearbyHubs(
+    latitude: number,
+    longitude: number,
+    opts?: { radius_m?: number; category?: string; limit?: number; live?: boolean }
+  ) {
+    return this.request(
+      `/locations/nearby-hubs${qs({
+        latitude,
+        longitude,
+        radius_m: opts?.radius_m,
+        category: opts?.category,
+        limit: opts?.limit,
+        live: opts?.live,
+      })}`
+    );
+  }
+  getHazardForecast(districtId: number, horizonHours = 0) {
+    return this.request(`/map/forecast${qs({ district_id: districtId, horizon_hours: horizonHours })}`);
+  }
+  getCitizenSafeRoute(data: {
+    district_id: number;
+    origin_lat?: number;
+    origin_lon?: number;
+    target_facility_id?: number;
+    target_lat?: number;
+    target_lon?: number;
+    target_name?: string;
+    target_category?: string;
+    target_contact_number?: string;
+    category?: string;
+    travel_mode?: "walk" | "tractor" | "car" | "boat";
+    preference?: "safest" | "fastest";
+    horizon_hours?: number;
+  }) {
+    return this.post("/map/safe-route", data);
+  }
   planRoute(data: Record<string, any>) { return this.post("/response/route", data); }
   evacuateToShelter(data: Record<string, any>) { return this.post("/response/evacuate", data); }
   estimateImpact(data: Record<string, any>) { return this.post("/response/impact", data); }
@@ -158,7 +266,7 @@ class ApiClient {
     onConnect?: () => void,
     onDisconnect?: () => void
   ): WebSocket {
-    const wsUrl = `${API_WS_BASE}/ws/alerts/${districtId}`;
+    const wsUrl = `${getWsBase()}/ws/alerts/${districtId}`;
     const ws = new WebSocket(wsUrl);
 
     ws.onopen = () => {

@@ -1,6 +1,6 @@
 """Async broadcast service for WebSocket notifications."""
 from typing import TYPE_CHECKING
-from datetime import datetime
+from datetime import datetime, timezone
 import logging
 
 if TYPE_CHECKING:
@@ -29,7 +29,7 @@ class BroadcastService:
             {
                 "event": "created",
                 "alert": alert_data,
-                "timestamp": datetime.utcnow().isoformat()
+                "timestamp": datetime.now(timezone.utc).isoformat()
             }
         )
 
@@ -42,7 +42,7 @@ class BroadcastService:
             {
                 "event": "updated",
                 "alert": alert_data,
-                "timestamp": datetime.utcnow().isoformat()
+                "timestamp": datetime.now(timezone.utc).isoformat()
             }
         )
 
@@ -55,7 +55,7 @@ class BroadcastService:
             {
                 "event": "cancelled",
                 "alert_id": alert_id,
-                "timestamp": datetime.utcnow().isoformat()
+                "timestamp": datetime.now(timezone.utc).isoformat()
             }
         )
 
@@ -68,7 +68,7 @@ class BroadcastService:
             {
                 "event": "new",
                 "incident": incident_data,
-                "timestamp": datetime.utcnow().isoformat()
+                "timestamp": datetime.now(timezone.utc).isoformat()
             }
         )
 
@@ -81,7 +81,7 @@ class BroadcastService:
             {
                 "event": "status_changed",
                 "incident": incident_data,
-                "timestamp": datetime.utcnow().isoformat()
+                "timestamp": datetime.now(timezone.utc).isoformat()
             }
         )
 
@@ -93,7 +93,7 @@ class BroadcastService:
             "facility_status",
             {
                 "facility": facility_data,
-                "timestamp": datetime.utcnow().isoformat()
+                "timestamp": datetime.now(timezone.utc).isoformat()
             }
         )
 

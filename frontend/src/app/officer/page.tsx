@@ -15,6 +15,9 @@ import {
   RefreshCw,
   AlertCircle,
   UserCheck,
+  Cpu,
+  ShieldAlert,
+  Route as RouteIcon,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import MetricCard from "@/components/dashboard/MetricCard";
@@ -77,19 +80,20 @@ export default function OfficerDashboardPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
+            type="button"
             onClick={fetchMetrics}
-            className="text-xs bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition"
+            className="h-9 text-xs bg-[#12151a] hover:bg-[#1a1e25] text-slate-200 border border-[#2a3039] px-3 rounded-lg inline-flex items-center gap-1.5 font-semibold whitespace-nowrap transition"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${loading ? "animate-spin" : ""}`} />
             <span>Refresh Counts</span>
           </button>
           <Link
             href="/officer/alerts/new"
-            className="text-xs bg-orange-600 hover:bg-orange-500 text-white font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition shadow-md"
+            className="h-9 text-xs bg-orange-700 hover:bg-orange-600 text-white font-bold px-3.5 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition shadow-sm"
           >
-            <Send className="w-3.5 h-3.5" />
+            <Send className="w-3.5 h-3.5 shrink-0" />
             <span>Compose Alert</span>
           </Link>
         </div>
@@ -103,7 +107,7 @@ export default function OfficerDashboardPage() {
       )}
 
       {/* Primary Operational Metric Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <MetricCard
           title="Submitted"
           value={metrics.submitted}
@@ -130,7 +134,7 @@ export default function OfficerDashboardPage() {
           value={metrics.rejected}
           icon={XCircle}
           status="rejected"
-          description="Unsubstantiated or Duplicates"
+          description="Unsubstantiated or duplicates"
         />
         <MetricCard
           title="Unresolved"
@@ -143,24 +147,24 @@ export default function OfficerDashboardPage() {
         <MetricCard
           title="Active Alerts"
           value={metrics.active_alerts}
-          icon={AlertTriangle}
+          icon={ShieldAlert}
           status="high"
           description="Broadcasted bulletins"
         />
       </div>
 
       {/* Main Grid: Operational Quick Links & Recent Activity Feed */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         {/* Quick Operational Workflows */}
-        <div className="space-y-3">
-          <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
-            <UserCheck className="w-4 h-4 text-indigo-400" />
+        <div className="space-y-2.5">
+          <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2 pb-1">
+            <UserCheck className="w-4 h-4 text-indigo-400 shrink-0" />
             <span>Operational Workflows</span>
           </h3>
 
           <WorkflowCard
             href="/officer/queue"
-            title="Incident Verification Queue"
+            title="Verification Queue"
             description="Review and validate citizen reports"
             icon={CheckCircle2}
             statusColor="blue"
@@ -186,60 +190,74 @@ export default function OfficerDashboardPage() {
           />
 
           <WorkflowCard
+            href="/officer/intelligence"
+            title="Risk & ML Engine"
+            description="Inspect v2 model & duplicate clusters"
+            icon={Cpu}
+            statusColor="indigo"
+          />
+
+          <WorkflowCard
+            href="/officer/response"
+            title="Response Planner"
+            description="Flood-aware routing & allocation"
+            icon={RouteIcon}
+            statusColor="emerald"
+          />
+
+          <WorkflowCard
             href="/officer/audit"
             title="Audit Trail & History"
             description="Verify officer actions and compliance"
             icon={History}
-            statusColor="emerald"
+            statusColor="rose"
           />
         </div>
 
         {/* Recent Activity / Audit Feed */}
-        <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-sm space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div className="lg:col-span-2 bg-[#12151a] border border-[#2a3039] rounded-lg p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2a3039] pb-3">
             <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              <History className="w-4 h-4 text-indigo-400" />
+              <History className="w-4 h-4 text-indigo-400 shrink-0" />
               <span>Live Operational Event Feed</span>
             </h3>
-            <span className="text-[10px] text-slate-500">
+            <span className="text-[11px] text-[#8590a0]">
               Auto-updating via WebSockets
             </span>
           </div>
 
-          <div className="space-y-2.5 max-h-96 overflow-y-auto">
+          <div className="space-y-2 max-h-[430px] overflow-y-auto pr-1">
             {metricsData?.recent_activity?.length > 0 ? (
               metricsData.recent_activity.map((event: any) => (
                 <div
                   key={event.id}
-                  className="bg-slate-950 p-3 rounded-lg border border-slate-800/80 flex items-center justify-between text-xs hover:bg-slate-900 transition"
+                  className="bg-[#0b0d11] p-3 rounded-lg border border-[#232831] flex items-center justify-between gap-4 text-xs hover:border-[#2a3039] transition"
                 >
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-slate-300">
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-slate-200">
                         {event.action.replace(/_/g, " ").toUpperCase()}
                       </span>
-                      <span className="text-[11px] bg-slate-800 text-slate-400 px-1.5 py-0.2 rounded font-mono">
-                        #{event.affected_record}
+                      <span className="text-[11px] bg-[#1a1e25] border border-[#2a3039] text-slate-300 px-1.5 py-0.5 rounded font-mono tabular-nums">
+                        {event.affected_record}
                       </span>
                     </div>
-                    <span className="text-[11px] text-slate-400">
-                      <span className="text-slate-500">Actor: </span>
-                      {event.actor} • {event.jurisdiction || "District"}
+                    <span className="text-[11px] text-[#8590a0] block truncate">
+                      Actor: <span className="text-slate-300">{event.actor}</span> &middot;{" "}
+                      {event.jurisdiction || "District Command"}
                     </span>
                   </div>
 
-                  <span className="text-[11px] text-slate-500 whitespace-nowrap ml-2">
+                  <span className="text-[11px] text-[#8590a0] tabular-nums whitespace-nowrap shrink-0">
                     {new Date(event.timestamp).toLocaleString()}
                   </span>
                 </div>
               ))
             ) : (
-              <div className="text-center py-8">
+              <div className="text-center py-10">
                 <History className="w-8 h-8 text-slate-600 mx-auto mb-2" />
-                <p className="text-xs text-slate-400">
-                  No recent activity logged yet.
-                </p>
-                <p className="text-[11px] text-slate-500 mt-1">
+                <p className="text-xs text-slate-400">No recent activity logged yet.</p>
+                <p className="text-[11px] text-[#8590a0] mt-1">
                   Events will appear here in real-time.
                 </p>
               </div>
